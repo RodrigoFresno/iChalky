@@ -1,0 +1,1063 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="iChalky">
+<meta name="theme-color" content="#000000">
+<link rel="icon" type="image/png" sizes="512x512" href="icon512-v1.png">
+<link rel="icon" type="image/png" sizes="180x180" href="icon180-v1.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icon180-v1.png">
+<link rel="apple-touch-icon" sizes="167x167" href="icon167-v1.png">
+<link rel="apple-touch-icon" sizes="152x152" href="icon152-v1.png">
+<link rel="apple-touch-icon" sizes="120x120" href="icon120-v1.png">
+<title>iChalky</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#23272f;overscroll-behavior:none}
+  body{font-family:-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;color:#f2f2ee;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+  #stage{position:fixed;inset:0}
+  #board{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  /* Splash original do IPA: fica na tela e é o alvo de UM toque.
+     Nesse gesto pedimos a permissão de movimento; só então ele entra. */
+  #splash{position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;margin:0;
+    z-index:5;cursor:pointer;touch-action:none;-webkit-appearance:none;appearance:none;
+    transition:opacity .45s ease;background-color:#262b34;
+    background-image:url(assets/bb480x320.png);
+    background-position:center;background-repeat:no-repeat;background-size:cover}
+  /* imagem original inteira (contain, sem recorte) com as bordas
+     dissolvendo no quadro atrás — sem costura, sem distorcer o asset */
+  #splash::before{content:"";position:absolute;inset:0;
+    background:url(assets/Default.png) center/contain no-repeat;
+    -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 32%,#000 68%,transparent 100%),
+      linear-gradient(to right,transparent 0,#000 22%,#000 78%,transparent 100%);
+    -webkit-mask-composite:source-in;
+    mask-image:linear-gradient(to bottom,transparent 0,#000 32%,#000 68%,transparent 100%),
+      linear-gradient(to right,transparent 0,#000 22%,#000 78%,transparent 100%);
+    mask-composite:intersect}
+  #splash.gone{opacity:0;pointer-events:none}
+  /* ---------- Info / Settings / Face ---------- */
+  #panel{position:absolute;inset:0;z-index:10;display:none;overflow-y:auto;-webkit-overflow-scrolling:touch;
+    background:#262b34 url(assets/bb512x512.png) center/cover no-repeat;touch-action:pan-y;
+    padding:max(env(safe-area-inset-top),14px) 22px calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 26px)}
+  #panel.open{display:block}
+  .page{display:none;max-width:520px;margin:0 auto}
+  .page.on{display:block}
+  h1{font-size:34px;font-weight:300;letter-spacing:.5px;margin:14px 0 2px;text-align:center}
+  .ver{text-align:center;opacity:.75;font-size:14px;margin:0 0 4px}
+  .copy{text-align:center;opacity:.55;font-size:12px;margin:0 0 22px}
+  h2{font-size:24px;font-weight:300;margin:16px 0 18px;text-align:center}
+  p.info{font-size:16px;line-height:1.5;font-weight:300;margin:0 0 16px;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+  .sub{font-size:13px;opacity:.7;font-style:italic;margin:-8px 0 16px;text-align:center}
+  .btn{display:block;width:100%;min-height:48px;margin:12px 0;padding:12px 16px;font-size:17px;color:#fff;
+    background:rgba(255,255,255,.08);border:1.5px solid rgba(255,255,255,.55);border-radius:12px;cursor:pointer}
+  .btn:active{background:rgba(255,255,255,.22)}
+  .rowbtns{display:flex;gap:12px}.rowbtns .btn{flex:1}
+  .group{margin:22px 0 6px;font-size:13px;letter-spacing:1.6px;text-transform:uppercase;opacity:.65}
+  .ctl{margin:14px 0}
+  .ctl label{display:flex;justify-content:space-between;font-size:16px;font-weight:300;margin-bottom:6px}
+  input[type=range]{width:100%;height:36px;accent-color:#e8e8e2;background:transparent}
+  .switchrow{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:16px 0}
+  .switchrow span{font-size:16px;font-weight:300;line-height:1.35}
+  .switch{position:relative;flex:0 0 auto;width:56px;height:34px}
+  .switch input{position:absolute;inset:0;opacity:0;margin:0;width:100%;height:100%}
+  .switch i{position:absolute;inset:0;border-radius:17px;background:rgba(255,255,255,.18);
+    border:1.5px solid rgba(255,255,255,.5);transition:background .2s;pointer-events:none}
+  .switch i:after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;
+    background:#f4f4ef;transition:left .2s}
+  .switch input:checked + i{background:rgba(120,200,120,.55)}
+  .switch input:checked + i:after{left:24px}
+  #faceThumbs{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin:16px 0}
+  #faceThumbs button{width:72px;height:88px;padding:4px;background:rgba(255,255,255,.07);
+    border:1.5px solid rgba(255,255,255,.4);border-radius:10px;cursor:pointer}
+  #faceThumbs button.sel{border-color:#fff;background:rgba(255,255,255,.2)}
+  #faceThumbs img{width:100%;height:100%;object-fit:contain;pointer-events:none}
+  #cropWrap{position:relative;margin:6px auto;width:min(88vw,420px);aspect-ratio:1}
+  #cropCanvas{width:100%;height:100%;display:block;border-radius:8px;touch-action:none;background:#1c2027}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="board"></canvas>
+  <button type="button" id="splash" aria-label="iChalky"></button>
+
+  <div id="panel">
+    <!-- Info -->
+    <section class="page" id="pageInfo">
+      <h1>iChalky</h1>
+      <p class="ver">v1.5</p>
+      <p class="copy">metois</p>
+      <p class="info">Chalky's behavior results from the mechanical constraints that define him. He consists of a set masses connected to one another through damped springs. Gravity and instantaneous acceleration are estimated from your iPhone's X and Y accelerometers and transferred onto his virtual world.</p>
+      <p class="info">Friction and simple heuristics were added to help him maintain his balance as you rotate your phone or take him with you on the bus. You can also grab and stretch him with your multi-touch screen to abuse him further.</p>
+      <p class="info">Chalky also thinks he can dance and he'll start busting his moves if he detects music though your phone's microphone... so crank up the tunes!</p>
+      <button class="btn" id="butSettings">Settings</button>
+      <button class="btn" data-dismiss>Dismiss</button>
+    </section>
+
+    <!-- Settings -->
+    <section class="page" id="pageSettings">
+      <h2>A few tweaks...</h2>
+      <div class="group">Chalky's face...</div>
+      <button class="btn" id="butFace">Change Chalky's face</button>
+      <p class="sub">... because sometimes you just feel like teasing someone you know.</p>
+
+      <div class="group">Microphone input</div>
+      <div class="switchrow">
+        <span>Dance to Microphone input (for iPhones only)</span>
+        <label class="switch"><input type="checkbox" id="switchMic"><i></i></label>
+      </div>
+      <div class="ctl"><label>Microphone sensitivity</label>
+        <input type="range" id="sliderMic" min="0" max="2" step="0.01"></div>
+
+      <div class="group">Physics</div>
+      <div class="ctl"><label>Scale</label>
+        <input type="range" id="sliderScale" min="0.45" max="1.6" step="0.01"></div>
+      <div class="ctl"><label>Spring constants</label>
+        <input type="range" id="sliderCoef" min="0.1" max="2" step="0.01"></div>
+      <div class="ctl"><label>Spring damping</label>
+        <input type="range" id="sliderDamp" min="0" max="2.5" step="0.01"></div>
+      <div class="ctl"><label>Floor/Wall friction</label>
+        <input type="range" id="sliderFric" min="0" max="2" step="0.01"></div>
+      <button class="btn" id="butPhyReset">Reset physics</button>
+      <button class="btn" data-dismiss>Dismiss</button>
+    </section>
+
+    <!-- Face picker -->
+    <section class="page" id="pageFace">
+      <h2>Chalky's face...</h2>
+      <button class="btn" id="butDefaultFace">Default face</button>
+      <div id="faceThumbs"></div>
+      <div class="group" style="text-align:center">Create a custom face</div>
+      <button class="btn" id="butPickPhoto">Use a photo in your album</button>
+      <button class="btn" id="butTakePhoto">Take a picture</button>
+      <p class="sub">... because sometimes you just feel like teasing someone you know.</p>
+      <button class="btn" id="butFaceDismiss">Dismiss</button>
+      <input type="file" id="fileAlbum" accept="image/*" class="hidden">
+      <input type="file" id="fileCamera" accept="image/*" capture="environment" class="hidden">
+    </section>
+
+    <!-- Crop -->
+    <section class="page" id="pageCrop">
+      <p class="info" style="text-align:center">Use two fingers to move, rotate and scale the picture in order to fit the head outline.</p>
+      <div id="cropWrap"><canvas id="cropCanvas" width="640" height="640"></canvas></div>
+      <div class="rowbtns">
+        <button class="btn" id="butCancel">Cancel</button>
+        <button class="btn" id="butOK">OK</button>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+"use strict";
+var canvas=document.getElementById('board'), ctx=canvas.getContext('2d');
+var W=0,H=0,DPR=1;
+/* Palco lógico do iPhone da época: 320 de largura, escalado uniformemente
+   pra tela sem distorcer (a altura lógica acompanha a tela). */
+var LW=320,LH=480,UNIT=1;
+
+/* ---------- settings (persisted like the original's UserDefaults) ---------- */
+var DEF={scale:1,coef:1,damp:1,fric:1,mic:false,micSens:1};
+var S=Object.assign({},DEF);
+try{var saved=JSON.parse(localStorage.getItem('ichalky-settings')||'null');if(saved)S=Object.assign(S,saved);}catch(e){}
+function saveSettings(){try{localStorage.setItem('ichalky-settings',JSON.stringify(S));}catch(e){}}
+
+/* ---------- assets reais do IPA, como são (sem upscale, sem redesenho) ---------- */
+function loadImg(src){var i=new Image();i.src=src;return i;}
+var imgBB=loadImg('assets/bb512x512.png'), imgBBP=loadImg('assets/bb480x320.png'),
+    imgChalk=loadImg('assets/chalk512x512.png'),
+    imgClone=loadImg('assets/cloneIcon32.png'), imgDelete=loadImg('assets/deleteIcon32.png'),
+    imgTack=loadImg('assets/thumbTack32.png'), imgMask=loadImg('assets/facemask25.png');
+/* Giz empoeirado: a textura original em escala pequena, como traço de giz
+   de verdade — nada de veio marmorizado/cromado. */
+var chalkPattern=null;
+imgChalk.onload=function(){
+  var t=document.createElement('canvas');t.width=t.height=72;
+  t.getContext('2d').drawImage(imgChalk,0,0,72,72);
+  chalkPattern=ctx.createPattern(t,'repeat');
+};
+
+/* ---------- custom faces ---------- */
+var faces=[], faceIndex=-1, faceImgs=[];
+try{faces=JSON.parse(localStorage.getItem('ichalky-faces')||'[]');
+    faceIndex=parseInt(localStorage.getItem('ichalky-face-index')||'-1',10);}catch(e){}
+function rebuildFaceImgs(){faceImgs=faces.map(function(d){var i=new Image();i.src=d;return i;});}
+rebuildFaceImgs();
+function saveFaces(){try{localStorage.setItem('ichalky-faces',JSON.stringify(faces));
+  localStorage.setItem('ichalky-face-index',String(faceIndex));}catch(e){}}
+
+/* ================================================================
+   Chalky: 8 massas ligadas por molas amortecidas, sem pose-lock.
+   0 cabeça  1 pescoço/ombros em pico  2 peito  3 quadril
+   4 mão esq  5 mão dir  6 pé esq  7 pé dir
+   Cotovelos e joelhos dobram por IK na hora de desenhar.
+   O equilíbrio é vivo: transferência de peso, passinhos alternados
+   na direção da queda, braços contrabalançando/girando, derrapada,
+   queda, recuperação e andar pelas quatro bordas.
+   Proporções do ícone original: cabeça menor, corpo compacto,
+   membros longos dobrados, mãos/pés em círculos a giz.
+   ================================================================ */
+var HEAD_R=18, LIMB_R=7.5;
+/* pose de repouso relativa ao quadril (unidades lógicas 320x480) */
+var REST=[[0,-96],[0,-70],[0,-37],[0,0],[-48,-16],[48,-16],[-24,70],[24,70]];
+/* molas: [a,b,comprimento,rigidez] */
+var SPRINGS=[[0,1,27,.85],[1,2,34,.75],[2,3,38,.75],[0,2,59,.22],[1,3,70,.18],
+             [1,4,72,.34],[1,5,72,.34],[2,4,55,.1],[2,5,55,.1],
+             [3,6,74,.42],[3,7,74,.42],[2,6,108,.08],[2,7,108,.08]];
+var guys=[], grabs=new Map(), pins=[]; /* pins: {guy,idx,x,y} */
+var grav={x:0,y:1,mag:1}, gravTarget={x:0,y:1,mag:1};
+var dance={level:0,phase:0,on:false};
+var simTime=0;
+
+function fs(){return S.scale*1.0;}
+function clamp(v,a,b){return v<a?a:(v>b?b:v);}
+function makeGuy(cx,cy,drop){
+  var k=fs();
+  var pts=REST.map(function(p){
+    return {x:cx+p[0]*k,y:cy+p[1]*k,px:cx+p[0]*k,py:cy+p[1]*k};});
+  return {pts:pts,seed:Math.random()*20,
+    feet:[{planted:false,tx:pts[6].x,ty:pts[6].y,step:0,fx:0,fy:0,tx2:0,ty2:0,dur:.25,lift:0},
+          {planted:false,tx:pts[7].x,ty:pts[7].y,step:0,fx:0,fy:0,tx2:0,ty2:0,dur:.25,lift:0}],
+    stepCd:0,lastStep:0,idleNext:simTime+1.2+Math.random()*1.8,
+    blinkNext:simTime+1.8+Math.random()*2.6,blinkUntil:0,
+    armAngle:Math.random()*6.28,airborne:!!drop,wasAir:!!drop,
+    dizzyUntil:0,squashUntil:0,mood:'calm',excite:0,imbalance:0,
+    danceStepAt:0,shuffleSide:Math.random()<.5?0:1,hipVxS:0,hipVyS:0};
+}
+function placeStanding(g,cx){
+  var k=fs(), floorY=LH-10;
+  g.pts.forEach(function(p,i){
+    p.x=cx+REST[i][0]*k;
+    p.y=(floorY-70*k)+REST[i][1]*k;
+    p.px=p.x;p.py=p.y;});
+  g.feet[0].planted=true;g.feet[0].tx=g.pts[6].x;g.feet[0].ty=g.pts[6].y;
+  g.feet[1].planted=true;g.feet[1].tx=g.pts[7].x;g.feet[1].ty=g.pts[7].y;
+  g.airborne=false;g.wasAir=false;
+}
+function spawn(drop){
+  var n=guys.length;
+  var cx=LW/2+(n===0?0:((n%5)-2)*Math.min(LW*0.15,46));
+  var g=makeGuy(cx,drop?LH*0.34:LH-80,true);
+  if(!drop)placeStanding(g,cx);
+  guys.push(g);return g;
+}
+function resetWorld(){guys=[];grabs.clear();pins=[];spawn(false);}
+
+/* raio a partir de (x,y) na direção da gravidade até a borda do quadro */
+function rayToEdge(x,y,gx,gy){
+  var t=1e9,m=9;
+  if(gx>0.001)t=Math.min(t,(LW-m-x)/gx); else if(gx<-0.001)t=Math.min(t,(m-x)/gx);
+  if(gy>0.001)t=Math.min(t,(LH-m-y)/gy); else if(gy<-0.001)t=Math.min(t,(m-y)/gy);
+  return Math.max(0,t);
+}
+function guyGrabbed(g){
+  var found=false;
+  grabs.forEach(function(gr){if(gr.guy===g)found=true;});
+  return found;
+}
+function guyPinned(g,idx){
+  for(var i=0;i<pins.length;i++)
+    if(pins[i].guy===g&&(idx===undefined||pins[i].idx===idx))return true;
+  return false;
+}
+
+function startStep(g,i,toX,toY,dur,lift){
+  var f=g.feet[i],p=g.pts[6+i];
+  f.step=0.0001;f.dur=dur;f.lift=lift;
+  f.fx=f.planted?f.tx:p.x;f.fy=f.planted?f.ty:p.y;
+  f.tx2=clamp(toX,12,LW-12);f.ty2=clamp(toY,12,LH-12);
+  f.planted=false;g.lastStep=i;g.stepCd=Math.max(g.stepCd,dur*0.85);
+}
+
+function step(dt){
+  simTime+=dt;
+  /* gravidade suavizada em direção ao sensor */
+  var sm=1-Math.exp(-dt*7);
+  grav.x+=(gravTarget.x-grav.x)*sm;grav.y+=(gravTarget.y-grav.y)*sm;
+  grav.mag+=(gravTarget.mag-grav.mag)*sm;
+  var gl=Math.hypot(grav.x,grav.y)||1, gx=grav.x/gl, gy=grav.y/gl;
+  var ux=-gx, uy=-gy;                 /* "cima" dele */
+  var tx=-uy, ty=ux;                  /* direita dele (perpendicular à gravidade) */
+  /* superfície de apoio pela borda dominante + tangente dela */
+  var tsx,tsy;
+  if(Math.abs(gy)>=Math.abs(gx)){tsx=gy>0?1:-1;tsy=0;}
+  else{tsx=0;tsy=gx>0?1:-1;}
+  var drive=gx*tsx+gy*tsy;            /* quanto a gravidade puxa ao longo da borda */
+  var G=1250*grav.mag;
+  var dampF=Math.max(0,1-0.03*S.damp);
+  var dancing=dance.on&&dance.level>0.04;
+  if(dancing)dance.phase+=dt*(5+dance.level*7);
+  var k=fs();
+
+  guys.forEach(function(g,gi){
+    var pts=g.pts, hip=pts[3], neck=pts[1], head=pts[0];
+    /* velocidade suavizada: a crua inclui os puxões do controlador
+       e criava um ciclo de desequilíbrio no idle */
+    g.hipVxS+= (clamp((hip.x-hip.px)/dt,-460,460)-g.hipVxS)*0.07;
+    g.hipVyS+= (clamp((hip.y-hip.py)/dt,-460,460)-g.hipVyS)*0.07;
+    var hipVx=g.hipVxS, hipVy=g.hipVyS;
+    var hipVelTs=hipVx*tsx+hipVy*tsy;
+    var hipVelG=hipVx*gx+hipVy*gy;
+    var grabbed=guyGrabbed(g), pinned=guyPinned(g);
+
+    /* ponto de apoio: projeção do quadril na borda, na direção da gravidade */
+    var tEdge=rayToEdge(hip.x,hip.y,gx,gy);
+    var spx=hip.x+gx*tEdge, spy=hip.y+gy*tEdge;
+    /* altura dos pés sobre a superfície */
+    var footH=[0,1].map(function(i){
+      var p=pts[6+i];return rayToEdge(p.x,p.y,gx,gy);});
+    var grounded=!grabbed&&(g.feet[0].planted||g.feet[1].planted||
+      Math.min(footH[0],footH[1])<24);
+    g.airborne=!grounded;
+    if(g.wasAir&&grounded){
+      if(hipVelG>430){g.dizzyUntil=simTime+1.25;g.squashUntil=simTime+0.28;}
+      else if(hipVelG>240)g.squashUntil=simTime+0.2;
+    }
+    g.wasAir=g.airborne;
+
+    /* plantar pés que encostaram na superfície */
+    if(!grabbed)for(var i=0;i<2;i++){
+      var f=g.feet[i];
+      if(!f.planted&&f.step<=0&&footH[i]<26&&hipVelG<900){
+        f.planted=true;f.tx=pts[6+i].x+gx*footH[i]*0.7;f.ty=pts[6+i].y+gy*footH[i]*0.7;
+      }
+    }
+    if(grabbed){g.feet[0].planted=false;g.feet[1].planted=false;
+      g.feet[0].step=0;g.feet[1].step=0;}
+    /* gravidade virou (teto/parede): pé plantado longe da borda solta,
+       ele cai pra nova superfície e se recupera lá */
+    g.feet.forEach(function(f){
+      if(f.planted&&rayToEdge(f.tx,f.ty,gx,gy)>34)f.planted=false;
+    });
+
+    /* centro da base e desequilíbrio */
+    /* base = média das âncoras dos pés (plantado, destino do passo ou
+       posição atual): não pula quando um pé sai do chão */
+    var baseX=0,baseY=0;
+    g.feet.forEach(function(f,i){
+      if(f.planted){baseX+=f.tx;baseY+=f.ty;}
+      else if(f.step>0){baseX+=f.tx2;baseY+=f.ty2;}
+      else{baseX+=pts[6+i].x;baseY+=pts[6+i].y;}
+    });
+    baseX/=2;baseY/=2;
+    if(g.airborne){baseX=spx;baseY=spy;}
+    var hipOffTs=(hip.x-baseX)*tsx+(hip.y-baseY)*tsy;
+    var imbalance=clamp((hipVelTs+drive*250)/430,-1,1)+clamp(hipOffTs/150,-0.35,0.35);
+    g.imbalance=imbalance;
+    var excite=Math.max(Math.abs(imbalance),
+      g.airborne?0.92:0, grabbed?1:0, dancing?Math.min(1,dance.level*1.6):0);
+    g.excite+=(excite-g.excite)*Math.min(1,dt*9);
+
+    /* ---------- passinhos ---------- */
+    g.stepCd-=dt;
+    var stanceHalf=25*k;
+    var lead=clamp(hipVelTs*0.18+drive*36,-38,38);
+    /* centro dos slots acompanha a base, com um pouco da projeção do quadril */
+    var spOff=clamp((spx-baseX)*tsx+(spy-baseY)*tsy,-20,20);
+    var slotCx=baseX+tsx*spOff, slotCy=baseY+tsy*spOff;
+    var slots=[0,1].map(function(i){
+      var side=i===0?-1:1;
+      return {x:slotCx+tsx*(side*stanceHalf+lead),y:slotCy+tsy*(side*stanceHalf+lead)};
+    });
+    var stepping=g.feet[0].step>0||g.feet[1].step>0;
+    if(grounded&&!stepping&&g.stepCd<=0&&!pinned){
+      var want=-1,wantDist=0;
+      for(var j=0;j<2;j++){
+        if(!g.feet[j].planted)continue;
+        var d=Math.hypot(g.feet[j].tx-slots[j].x,g.feet[j].ty-slots[j].y);
+        var thresh=dancing?15:(Math.abs(drive)>0.14||Math.abs(hipVelTs)>70?27:40);
+        if(d>thresh&&d>wantDist){want=j;wantDist=d;}
+      }
+      if(want>=0){
+        var urgency=clamp(wantDist/70,0,1.4);
+        startStep(g,want,slots[want].x+tsx*urgency*10,slots[want].y+tsy*urgency*10,
+          clamp(0.34-urgency*0.11,0.16,0.34),(13+urgency*15)*k);
+      }else if(dancing&&simTime>=g.danceStepAt){
+        g.danceStepAt=simTime+clamp(0.42-dance.level*0.16,0.2,0.42);
+        var ds=g.lastStep===0?1:0;
+        if(g.feet[ds].planted)
+          startStep(g,ds,slots[ds].x,slots[ds].y,0.24,20*k);
+      }else if(!dancing&&Math.abs(drive)<0.1&&Math.abs(hipVelTs)<40&&simTime>=g.idleNext){
+        /* idle vivo: ajeita a perninha sozinho de vez em quando */
+        g.idleNext=simTime+1.8+Math.random()*2.6;
+        g.shuffleSide=g.shuffleSide===0?1:0;
+        var si=g.shuffleSide;
+        if(g.feet[si].planted)
+          startStep(g,si,slots[si].x+tsx*(Math.random()*26-13),
+            slots[si].y+tsy*(Math.random()*26-13),0.32,11*k);
+      }
+    }
+    /* avanço do passo (arco com joelho dobrando) */
+    g.feet.forEach(function(f,i){
+      if(f.step>0){
+        f.step+=dt/f.dur;
+        if(f.step>=1){f.step=0;f.planted=true;f.tx=f.tx2;f.ty=f.ty2;}
+      }
+    });
+
+    /* ---------- alvos do corpo (heurística de equilíbrio, molas macias) ---------- */
+    var t=simTime+g.seed;
+    var weightShift=Math.sin(t*0.55)*5*k+Math.sin(t*0.23+1.7)*3*k; /* transferência de peso no idle */
+    var bob=Math.sin(t*1.65)*2.4*k+(dancing?Math.abs(Math.sin(dance.phase+gi))*9*k:0);
+    var squash=simTime<g.squashUntil?9*k:0;
+    var hipHeight=(68*k)+bob-squash;
+    var lean=weightShift+clamp(hipVelTs*0.04,-11,11)+drive*15*k;
+    var targets=new Array(8), pulls=new Array(8).fill(0);
+    targets[3]={x:baseX+ux*hipHeight+tsx*lean,y:baseY+uy*hipHeight+tsy*lean};
+    pulls[3]=grounded?0.055:(tEdge<180?0.028:0.006);
+    targets[2]={x:hip.x+ux*37*k+tsx*lean*0.35,y:hip.y+uy*37*k+tsy*lean*0.35};
+    pulls[2]=grounded?0.08:0.055;
+    targets[1]={x:hip.x+ux*69*k+tsx*(lean*0.55+Math.sin(t*0.9)*2.5*k),
+                y:hip.y+uy*69*k+tsy*(lean*0.55+Math.sin(t*0.9)*2.5*k)};
+    pulls[1]=grounded?0.14:0.07;
+    targets[0]={x:neck.x+ux*27*k+tx*(Math.sin(t*0.8)*3.2*k+imbalance*7*k),
+                y:neck.y+uy*27*k+ty*(Math.sin(t*0.8)*3.2*k+imbalance*7*k)};
+    pulls[0]=grounded?0.14:0.07;
+
+    /* braços: balanço no idle, contrabalanço, girando quando perde o equilíbrio */
+    var windmill=g.excite>0.62;
+    if(windmill)g.armAngle+=dt*(7+g.excite*11)*(imbalance<0?-1:1);
+    [0,1].forEach(function(i){
+      var side=i===0?-1:1, idx=4+i;
+      if(dancing){
+        var a=dance.phase+gi*1.7+(i?Math.PI:0);
+        var lx=side*52*k+Math.sin(a)*20*k, ly=(8-Math.abs(Math.cos(a))*58)*k;
+        targets[idx]={x:neck.x+tx*lx+gx*ly,y:neck.y+ty*lx+gy*ly};
+        pulls[idx]=0.16;
+      }else if(windmill){
+        var wa=g.armAngle+(i?Math.PI:0);
+        var r=58*k;
+        targets[idx]={x:neck.x+tx*Math.cos(wa)*r+gx*Math.sin(wa)*r,
+                      y:neck.y+ty*Math.cos(wa)*r+gy*Math.sin(wa)*r};
+        pulls[idx]=g.airborne?0.12:0.18;
+      }else{
+        var sway=Math.sin(t*1.35+side*1.9)*4.5*k;
+        var swayY=Math.cos(t*1.1+side)*3.5*k;
+        var lx2=side*(47+g.excite*17)*k+sway+imbalance*10*k;
+        var ly2=(54-g.excite*46)*k+swayY;
+        targets[idx]={x:neck.x+tx*lx2+gx*ly2,y:neck.y+ty*lx2+gy*ly2};
+        pulls[idx]=0.1;
+      }
+    });
+
+    /* pés: plantados seguram, passo segue o arco */
+    g.feet.forEach(function(f,i){
+      var idx=6+i;
+      if(f.step>0){
+        var s=clamp(f.step,0,1), e=s*s*(3-2*s);
+        var lift=Math.sin(s*Math.PI)*f.lift;
+        targets[idx]={x:f.fx+(f.tx2-f.fx)*e+ux*lift,
+                      y:f.fy+(f.ty2-f.fy)*e+uy*lift};
+        pulls[idx]=0.5;
+      }else if(f.planted){
+        targets[idx]={x:f.tx,y:f.ty};pulls[idx]=0.65;
+      }else{
+        /* no ar / agarrado: perninhas penduradas, prontas pra pousar */
+        var side=i===0?-1:1;
+        targets[idx]={x:hip.x+tx*side*23*k+gx*64*k,
+                      y:hip.y+ty*side*23*k+gy*64*k};
+        pulls[idx]=0.04;
+      }
+    });
+
+    /* expressão */
+    if(simTime<g.dizzyUntil)g.mood='dizzy';
+    else if(g.airborne||grabbed||g.excite>0.78)g.mood='surprised';
+    else if(dancing)g.mood='happy';
+    else g.mood='calm';
+    if(simTime>=g.blinkNext){g.blinkUntil=simTime+0.13;
+      g.blinkNext=simTime+2.3+Math.random()*2.6;}
+
+    /* ---------- integração (verlet) ---------- */
+    pts.forEach(function(p,i){
+      var vx=(p.x-p.px)*dampF, vy=(p.y-p.py)*dampF;
+      var sp=Math.hypot(vx,vy), maxV=17;
+      if(sp>maxV){vx*=maxV/sp;vy*=maxV/sp;}
+      p.px=p.x;p.py=p.y;
+      p.x+=vx+gx*G*dt*dt; p.y+=vy+gy*G*dt*dt;
+      if(pulls[i]>0&&targets[i]&&!guyPinned(g,i)){
+        /* correção de posição sem injetar velocidade: senão os puxões
+           relativos somavam uma força pra cima e ele flutuava no ar */
+        var pdx=(targets[i].x-p.x)*pulls[i], pdy=(targets[i].y-p.y)*pulls[i];
+        p.x+=pdx;p.y+=pdy;p.px+=pdx;p.py+=pdy;
+      }
+    });
+    /* empurrão ao longo da borda quando inclina: ele sai andando/derrapando */
+    if(grounded&&!pinned&&Math.abs(drive)>0.16){
+      var push=drive*430*dt*dt;
+      hip.x+=tsx*push;hip.y+=tsy*push;
+      pts[2].x+=tsx*push*0.7;pts[2].y+=tsy*push*0.7;
+    }
+    /* pegadas + alfinetes */
+    grabs.forEach(function(gr){
+      if(gr.guy!==g)return;var p=pts[gr.idx];
+      p.x+=(gr.x-p.x)*0.72;p.y+=(gr.y-p.y)*0.72;
+    });
+    pins.forEach(function(pin){
+      if(pin.guy!==g)return;var p=pts[pin.idx];
+      p.x+=(pin.x-p.x)*0.88;p.y+=(pin.y-p.y)*0.88;
+    });
+
+    /* ---------- molas + paredes com atrito ---------- */
+    for(var it=0;it<3;it++){
+      SPRINGS.forEach(function(s){
+        var A=pts[s[0]],B=pts[s[1]],rest=s[2]*k;
+        var dx=B.x-A.x,dy=B.y-A.y,d=Math.hypot(dx,dy)||0.0001;
+        var diff=(d-rest)/d*0.5*Math.min(1,s[3]*S.coef);
+        A.x+=dx*diff;A.y+=dy*diff;B.x-=dx*diff;B.y-=dy*diff;
+      });
+      /* pés não se cruzam grudados */
+      var fdx=pts[7].x-pts[6].x,fdy=pts[7].y-pts[6].y,fd=Math.hypot(fdx,fdy);
+      if(fd>0.001&&fd<17*k){
+        var push2=(17*k-fd)/fd*0.5;
+        pts[6].x-=fdx*push2;pts[6].y-=fdy*push2;
+        pts[7].x+=fdx*push2;pts[7].y+=fdy*push2;
+      }
+      pts.forEach(function(p,i){
+        var r=(i===0?HEAD_R:(i>=4?LIMB_R:6))*k;
+        /* atrito só na primeira iteração, senão a parede vira cola */
+        var fr=it===0?Math.min(0.95,0.5*S.fric):0;
+        var footFr=(i>=6)?Math.min(0.97,fr+0.32):fr;
+        if(it>0)footFr=0;
+        /* parede mata a velocidade normal (senão ele gruda no teto/parede)
+           e o atrito segura a tangencial */
+        if(p.x<r){p.x=r;if(p.px>p.x)p.px=p.x;p.py=p.y-(p.y-p.py)*(1-footFr);}
+        if(p.x>LW-r){p.x=LW-r;if(p.px<p.x)p.px=p.x;p.py=p.y-(p.y-p.py)*(1-footFr);}
+        if(p.y<r){p.y=r;if(p.py>p.y)p.py=p.y;p.px=p.x-(p.x-p.px)*(1-footFr);}
+        if(p.y>LH-r){p.y=LH-r;if(p.py<p.y)p.py=p.y;p.px=p.x-(p.x-p.px)*(1-footFr);}
+      });
+    }
+  });
+}
+
+/* ---------- desenho a giz ---------- */
+function drawBackground(){
+  ctx.fillStyle='#262b34';ctx.fillRect(0,0,LW,LH);
+  var img=(LH>=LW&&imgBBP.complete&&imgBBP.naturalWidth)?imgBBP:imgBB;
+  if(img.complete&&img.naturalWidth){
+    var sc=Math.max(LW/img.naturalWidth,LH/img.naturalHeight);
+    var w=img.naturalWidth*sc,h=img.naturalHeight*sc;
+    ctx.drawImage(img,(LW-w)/2,(LH-h)/2,w,h);
+  }
+}
+function chalkStyle(width,alpha){
+  ctx.lineWidth=width;ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.strokeStyle=chalkPattern||'#e9e9e2';ctx.globalAlpha=alpha;
+}
+/* traço de giz empoeirado: halo fraco + corpo + núcleo, com poeira */
+function chalkPath(ptsArr,closed,seed){
+  var passes=[[5.4,0.14,0,0],[3.2,0.72,0.35,-0.25],[1.6,0.5,-0.3,0.35]];
+  passes.forEach(function(pass){
+    chalkStyle(pass[0],pass[1]);
+    ctx.beginPath();
+    ptsArr.forEach(function(p,i){
+      if(i===0)ctx.moveTo(p.x+pass[2],p.y+pass[3]);
+      else ctx.lineTo(p.x+pass[2],p.y+pass[3]);
+    });
+    if(closed)ctx.closePath();
+    ctx.stroke();
+  });
+  /* poeira de giz ao redor do traço (semeada: não pisca) */
+  ctx.fillStyle=chalkPattern||'#e9e9e2';
+  for(var s=0;s<ptsArr.length-1;s++){
+    var a=ptsArr[s],b=ptsArr[s+1];
+    var dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
+    if(len<4)continue;
+    var nx=-dy/len,ny=dx/len,n=Math.min(16,Math.floor(len/5));
+    for(var i=0;i<n;i++){
+      var r1=Math.sin(seed*127.1+s*311.7+i*74.7)*43758.5453;
+      var r2=Math.sin(seed*269.5+s*183.3+i*41.3)*28001.8384;
+      var u=r1-Math.floor(r1), v=(r2-Math.floor(r2)-0.5)*5.5;
+      ctx.globalAlpha=0.1+u*0.16;
+      ctx.fillRect(a.x+dx*u+nx*v-0.6,a.y+dy*u+ny*v-0.6,1.2,1.2);
+    }
+  }
+  ctx.globalAlpha=1;
+}
+function chalkCircle(c,r,seed){
+  var ptsArr=[];
+  for(var i=0;i<=22;i++){
+    var a=i/22*Math.PI*2;
+    var wob=1+Math.sin(a*3+seed)*0.012;
+    ptsArr.push({x:c.x+Math.cos(a)*r*wob,y:c.y+Math.sin(a)*r*wob});
+  }
+  chalkPath(ptsArr,false,seed);
+}
+/* junta dobrada (cotovelo/joelho) por IK de dois ossos */
+function joint(a,b,l1,l2,poleX,poleY){
+  var dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||0.001;
+  var dd=clamp(d,Math.abs(l1-l2)+0.1,l1+l2-0.1);
+  var x=(l1*l1-l2*l2+dd*dd)/(2*dd);
+  var h=Math.sqrt(Math.max(0,l1*l1-x*x));
+  var ux=dx/d,uy=dy/d;
+  var px=-uy,py=ux;
+  if(px*poleX+py*poleY<0){px=-px;py=-py;}
+  return {x:a.x+ux*x+px*h,y:a.y+uy*x+py*h};
+}
+function drawGuy(g){
+  var p=g.pts,k=fs();
+  var gl=Math.hypot(grav.x,grav.y)||1,gx=grav.x/gl,gy=grav.y/gl;
+  var ux=-gx,uy=-gy,tx=-uy,ty=ux;
+  var head=p[0],neck=p[1];
+  var hx=head.x-neck.x,hy=head.y-neck.y,hl=Math.hypot(hx,hy)||1;hx/=hl;hy/=hl;
+  var ang=Math.atan2(hy,hx)+Math.PI/2;
+  /* rosto de foto sob o contorno da cabeça */
+  if(faceIndex>=0&&faceImgs[faceIndex]&&faceImgs[faceIndex].complete&&faceImgs[faceIndex].naturalWidth){
+    var fh=HEAD_R*k*2.5,fw=fh*0.8;
+    ctx.save();ctx.translate(head.x+hx*3*k,head.y+hy*3*k);ctx.rotate(ang);
+    ctx.globalAlpha=0.96;ctx.drawImage(faceImgs[faceIndex],-fw/2,-fh/2,fw,fh);
+    ctx.restore();ctx.globalAlpha=1;
+  }
+  var elbowL=joint(neck,p[4],39*k,39*k,-tx+gx*0.55,-ty+gy*0.55);
+  var elbowR=joint(neck,p[5],39*k,39*k,tx+gx*0.55,ty+gy*0.55);
+  var stepLiftL=g.feet[0].step>0?Math.sin(clamp(g.feet[0].step,0,1)*Math.PI):0;
+  var stepLiftR=g.feet[1].step>0?Math.sin(clamp(g.feet[1].step,0,1)*Math.PI):0;
+  var kneeL=joint(p[3],p[6],40*k,40*k,-tx*0.8+ux*(0.25+stepLiftL*0.9),
+                  -ty*0.8+uy*(0.25+stepLiftL*0.9));
+  var kneeR=joint(p[3],p[7],40*k,40*k,tx*0.8+ux*(0.25+stepLiftR*0.9),
+                  ty*0.8+uy*(0.25+stepLiftR*0.9));
+  var seed=g.seed;
+  chalkPath([neck,p[2],p[3]],false,seed+1);            /* tronco */
+  chalkPath([neck,elbowL,p[4]],false,seed+2);          /* braço esq */
+  chalkPath([neck,elbowR,p[5]],false,seed+3);          /* braço dir */
+  chalkPath([p[3],kneeL,p[6]],false,seed+4);           /* perna esq */
+  chalkPath([p[3],kneeR,p[7]],false,seed+5);           /* perna dir */
+  chalkCircle(p[4],LIMB_R*k,seed+6);
+  chalkCircle(p[5],LIMB_R*k,seed+7);
+  chalkCircle(p[6],LIMB_R*k,seed+8);
+  chalkCircle(p[7],LIMB_R*k,seed+9);
+  chalkCircle(head,HEAD_R*k,seed+10);
+  /* carinha simples a giz, muda com o estado */
+  if(faceIndex<0){
+    ctx.save();ctx.translate(head.x,head.y);ctx.rotate(ang);ctx.scale(k,k);
+    var blinking=simTime<g.blinkUntil;
+    ctx.fillStyle=chalkPattern||'#e9e9e2';ctx.globalAlpha=0.92;
+    if(g.mood==='dizzy'){
+      chalkStyle(1.9,0.92);
+      [-6.5,6.5].forEach(function(ex){
+        ctx.beginPath();
+        ctx.moveTo(ex-2.6,-5.6);ctx.lineTo(ex+2.6,-0.4);
+        ctx.moveTo(ex+2.6,-5.6);ctx.lineTo(ex-2.6,-0.4);
+        ctx.stroke();});
+      ctx.beginPath();
+      for(var i=0;i<=8;i++){
+        var mx=-5+i*1.25,my=6.5+Math.sin(i*1.6)*1.6;
+        if(i===0)ctx.moveTo(mx,my);else ctx.lineTo(mx,my);}
+      ctx.stroke();
+    }else{
+      if(blinking||g.mood==='happy'){
+        chalkStyle(1.9,0.92);
+        [-6.5,6.5].forEach(function(ex){
+          ctx.beginPath();
+          if(g.mood==='happy')ctx.arc(ex,-1.5,2.8,Math.PI*1.12,Math.PI*1.88);
+          else{ctx.moveTo(ex-2.6,-3);ctx.lineTo(ex+2.6,-3);}
+          ctx.stroke();});
+      }else{
+        var er=g.mood==='surprised'?2.5:1.95;
+        ctx.beginPath();ctx.arc(-6.5,-3,er,0,Math.PI*2);ctx.fill();
+        ctx.beginPath();ctx.arc(6.5,-3,er,0,Math.PI*2);ctx.fill();
+      }
+      chalkStyle(2,0.92);
+      ctx.beginPath();
+      if(g.mood==='surprised')ctx.arc(0,6,3.4,0,Math.PI*2);
+      else if(g.mood==='happy')ctx.arc(0,3.2,5.4,Math.PI*0.12,Math.PI*0.88);
+      else ctx.arc(0,3.8,4.6,Math.PI*0.18,Math.PI*0.82);
+      ctx.stroke();
+    }
+    ctx.restore();ctx.globalAlpha=1;
+  }
+}
+function drawCorners(){
+  var s=32,m=6;ctx.globalAlpha=0.95;
+  if(imgClone.complete&&imgClone.naturalWidth)ctx.drawImage(imgClone,m,m,s,s);
+  if(imgDelete.complete&&imgDelete.naturalWidth)ctx.drawImage(imgDelete,LW-m-s,m,s,s);
+  if(imgTack.complete&&imgTack.naturalWidth)ctx.drawImage(imgTack,m,LH-m-s,s,s);
+  /* info: i circulado a giz, embaixo à direita */
+  chalkCircle({x:LW-m-s/2,y:LH-m-s/2},s/2-2,77);
+  ctx.globalAlpha=0.95;ctx.fillStyle=chalkPattern||'#e9e9e2';
+  ctx.font='italic bold 21px Georgia,serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText('i',LW-m-s/2,LH-m-s/2+1);
+  ctx.globalAlpha=1;
+  pins.forEach(function(pin){
+    if(imgTack.complete&&imgTack.naturalWidth)
+      ctx.drawImage(imgTack,pin.x-13,pin.y-13,26,26);});
+}
+function draw(){
+  ctx.setTransform(DPR*UNIT,0,0,DPR*UNIT,0,0);
+  drawBackground();
+  guys.forEach(drawGuy);
+  drawCorners();
+}
+
+/* ---------- main loop ---------- */
+var last=performance.now(),acc=0,panelOpen=false;
+function frame(now){
+  requestAnimationFrame(frame);
+  var dt=Math.min(0.05,(now-last)/1000);last=now;acc+=dt;
+  var h=1/60,n=0;
+  while(acc>=h&&n<4){step(h);acc-=h;n++;}
+  if(acc>h)acc=0;
+  if(panelOpen)return;
+  draw();
+}
+function resize(){
+  DPR=Math.min(3,window.devicePixelRatio||1);
+  W=window.innerWidth;H=window.innerHeight;
+  UNIT=Math.min(W/320,H/480);
+  var oldLW=LW,oldLH=LH;
+  LW=W/UNIT;LH=H/UNIT;
+  canvas.width=W*DPR;canvas.height=H*DPR;
+  if(guys.length&&(Math.abs(LW-oldLW)>2||Math.abs(LH-oldLH)>2)){
+    guys.forEach(function(g){
+      g.pts.forEach(function(p){
+        p.x=clamp(p.x*LW/oldLW,14,LW-14);
+        p.y=clamp(p.y*LH/oldLH,14,LH-14);
+        p.px=p.x;p.py=p.y;});
+      g.feet.forEach(function(f){f.planted=false;f.step=0;});
+    });
+    pins.forEach(function(pin){
+      pin.x=clamp(pin.x*LW/oldLW,14,LW-14);
+      pin.y=clamp(pin.y*LH/oldLH,14,LH-14);});
+  }
+}
+window.addEventListener('resize',resize);
+resize();resetWorld();requestAnimationFrame(frame);
+
+/* ================================================================
+   Entrada: o splash fica; UM toque nele pede a permissão de
+   movimento (só motion, uma vez por abertura) e só então entra.
+   Negado/indisponível: entra com gravidade pra baixo, boneco vivo,
+   e o próximo toque no quadro tenta a permissão de novo.
+   ================================================================ */
+var splash=document.getElementById('splash');
+var entered=false, motionState='unknown', asking=false, lastTapAt=-1000;
+var isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||
+  (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function motionPermissionAPI(){
+  /* só o iOS tem esse prompt; fora dele o sensor flui sem permissão */
+  if(!isIOS)return null;
+  return (typeof DeviceMotionEvent!=='undefined'&&
+    typeof DeviceMotionEvent.requestPermission==='function')
+    ?DeviceMotionEvent.requestPermission.bind(DeviceMotionEvent):null;
+}
+function enter(){
+  if(entered)return;entered=true;
+  splash.classList.add('gone');
+  setTimeout(function(){splash.style.display='none';},600);
+  /* ele se ajeita ao entrar: um passinho */
+  if(guys.length&&guys[0].feet[0].planted)
+    startStep(guys[0],0,guys[0].feet[0].tx-9,guys[0].feet[0].ty,0.3,12*fs());
+  if(S.mic&&!dance.on)startMic();
+}
+function askMotionThenEnter(){
+  var now=performance.now();
+  if(entered||asking||now-lastTapAt<500)return;
+  lastTapAt=now;
+  var req=motionPermissionAPI();
+  if(!req){motionState='unavailable';enter();return;}
+  asking=true;
+  /* segurança: se a promessa nunca responder, entra vivo mesmo assim;
+     a resposta, quando vier, ainda atualiza o estado */
+  var safety=setTimeout(function(){
+    if(asking){asking=false;if(motionState==='unknown')motionState='denied';enter();}
+  },900);
+  req().then(function(res){
+    clearTimeout(safety);asking=false;motionState=res;enter();
+  }).catch(function(){
+    clearTimeout(safety);asking=false;motionState='denied';enter();
+  });
+}
+splash.addEventListener('click',askMotionThenEnter);
+splash.addEventListener('pointerup',askMotionThenEnter);
+splash.addEventListener('touchend',function(e){
+  e.preventDefault();askMotionThenEnter();
+},{passive:false});
+/* se negou, o próximo toque no quadro pede de novo (sem travar antes do resultado) */
+canvas.addEventListener('click',function(){
+  if(!entered||motionState!=='denied'||asking)return;
+  var req=motionPermissionAPI();if(!req)return;
+  asking=true;
+  var safety=setTimeout(function(){asking=false;},6000);
+  req().then(function(res){clearTimeout(safety);asking=false;motionState=res;})
+       .catch(function(){clearTimeout(safety);asking=false;motionState='denied';});
+});
+
+/* ---------- sensor: gravidade real do acelerômetro ---------- */
+/* iOS reporta accelerationIncludingGravity com sinal oposto ao da
+   especificação/Android (validado nos outros projetos no iPhone dele). */
+var motionSign=isIOS?-1:1;
+window.addEventListener('devicemotion',function(e){
+  var a=e.accelerationIncludingGravity;
+  if(!a||a.x===null||a.y===null)return;
+  var gx=motionSign*(-a.x/9.81), gy=motionSign*(a.y/9.81);
+  var m=Math.hypot(gx,gy);
+  if(m<0.18)return; /* deitado: mantém a última gravidade */
+  gravTarget.x=gx/m;gravTarget.y=gy/m;
+  gravTarget.mag=clamp(m,0.4,2.2);
+});
+/* setas no desktop inclinam o quadro (teste) */
+window.addEventListener('keydown',function(e){
+  var dirs={ArrowLeft:[-0.72,0.7],ArrowRight:[0.72,0.7],
+            ArrowUp:[0,-1],ArrowDown:[0,1]};
+  var d=dirs[e.key];if(!d)return;
+  var m=Math.hypot(d[0],d[1]);
+  gravTarget.x=d[0]/m;gravTarget.y=d[1]/m;gravTarget.mag=1;
+});
+
+/* ---------- toque: cantinhos + pegar/esticar multitouch ---------- */
+var CORNER=46;
+function cornerAt(x,y){
+  if(x<CORNER&&y<CORNER)return 'clone';
+  if(x>LW-CORNER&&y<CORNER)return 'delete';
+  if(x<CORNER&&y>LH-CORNER)return 'tack';
+  if(x>LW-CORNER&&y>LH-CORNER)return 'info';
+  return null;
+}
+canvas.addEventListener('pointerdown',function(e){
+  e.preventDefault();
+  if(!entered)return;
+  try{canvas.setPointerCapture(e.pointerId);}catch(err){}
+  var x=e.clientX/UNIT,y=e.clientY/UNIT,c=cornerAt(x,y);
+  if(c==='clone'){if(guys.length<16)spawn(true);return;}
+  if(c==='delete'){
+    if(guys.length>1){var dead=guys.pop();
+      pins=pins.filter(function(pn){return pn.guy!==dead;});
+      grabs.forEach(function(gr,id){if(gr.guy===dead)grabs.delete(id);});}
+    return;}
+  if(c==='info'){openPanel('pageInfo');return;}
+  if(c==='tack'){
+    if(grabs.size){
+      grabs.forEach(function(gr){
+        pins=pins.filter(function(pn){return !(pn.guy===gr.guy&&pn.idx===gr.idx);});
+        pins.push({guy:gr.guy,idx:gr.idx,x:gr.x,y:gr.y});});
+    }else if(pins.length){pins=[];}
+    else if(guys.length){
+      var g=guys[guys.length-1];
+      pins.push({guy:g,idx:3,x:g.pts[3].x,y:g.pts[3].y});}
+    return;}
+  if(grabs.size>=5)return;
+  var best=null,bd=1e9;
+  guys.forEach(function(g){g.pts.forEach(function(p,i){
+    var d=Math.hypot(p.x-x,p.y-y);if(d<bd){bd=d;best={guy:g,idx:i};}});});
+  if(best&&bd<52){
+    pins=pins.filter(function(pn){return !(pn.guy===best.guy&&pn.idx===best.idx);});
+    grabs.set(e.pointerId,{guy:best.guy,idx:best.idx,x:x,y:y,vx:0,vy:0,t:performance.now()});
+  }
+});
+canvas.addEventListener('pointermove',function(e){
+  var gr=grabs.get(e.pointerId);if(!gr)return;
+  var now=performance.now(),dt=Math.max(1,now-gr.t)/1000;
+  var x=e.clientX/UNIT,y=e.clientY/UNIT;
+  gr.vx=(x-gr.x)/dt;gr.vy=(y-gr.y)/dt;
+  gr.x=x;gr.y=y;gr.t=now;
+});
+function endGrab(e){
+  var gr=grabs.get(e.pointerId);if(!gr)return;
+  var p=gr.guy.pts[gr.idx];
+  p.px=p.x-clamp(gr.vx,-900,900)/60;
+  p.py=p.y-clamp(gr.vy,-900,900)/60;
+  grabs.delete(e.pointerId);
+}
+canvas.addEventListener('pointerup',endGrab);
+canvas.addEventListener('pointercancel',endGrab);
+canvas.addEventListener('contextmenu',function(e){e.preventDefault();});
+
+/* ---------- panel / info / settings ---------- */
+var panel=document.getElementById('panel');
+function showPage(id){
+  ['pageInfo','pageSettings','pageFace','pageCrop'].forEach(function(p){
+    document.getElementById(p).classList.toggle('on',p===id);});
+  panel.scrollTop=0;
+}
+function openPanel(id){panelOpen=true;panel.classList.add('open');showPage(id);}
+function closePanel(){panelOpen=false;panel.classList.remove('open');}
+document.querySelectorAll('[data-dismiss]').forEach(function(b){
+  b.addEventListener('click',closePanel);});
+document.getElementById('butSettings').addEventListener('click',function(){showPage('pageSettings');});
+document.getElementById('butFace').addEventListener('click',function(){renderThumbs();showPage('pageFace');});
+document.getElementById('butFaceDismiss').addEventListener('click',function(){showPage('pageSettings');});
+
+var sliders={sliderScale:'scale',sliderCoef:'coef',sliderDamp:'damp',
+             sliderFric:'fric',sliderMic:'micSens'};
+function syncSliders(){
+  Object.keys(sliders).forEach(function(id){
+    document.getElementById(id).value=S[sliders[id]];});
+  document.getElementById('switchMic').checked=!!S.mic;
+}
+Object.keys(sliders).forEach(function(id){
+  document.getElementById(id).addEventListener('input',function(e){
+    S[sliders[id]]=parseFloat(e.target.value);saveSettings();
+  });});
+document.getElementById('butPhyReset').addEventListener('click',function(){
+  var mic=S.mic,ms=S.micSens;S=Object.assign({},DEF,{mic:mic,micSens:ms});
+  saveSettings();syncSliders();resetWorld();});
+syncSliders();
+
+/* ---------- microphone dance (permissão só ao ligar) ---------- */
+var micStream=null,analyser=null,micData=null;
+function startMic(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return;
+  navigator.mediaDevices.getUserMedia({audio:true}).then(function(stream){
+    micStream=stream;
+    var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+    var ac=new AC(),src=ac.createMediaStreamSource(stream);
+    analyser=ac.createAnalyser();analyser.fftSize=512;
+    micData=new Uint8Array(analyser.fftSize);
+    src.connect(analyser);dance.on=true;
+    (function poll(){
+      if(!dance.on)return;
+      analyser.getByteTimeDomainData(micData);
+      var sum=0;for(var i=0;i<micData.length;i++){var v=(micData[i]-128)/128;sum+=v*v;}
+      var rms=Math.sqrt(sum/micData.length);
+      var lvl=Math.max(0,(rms-0.015))*S.micSens*6;
+      dance.level+=(Math.min(1.4,lvl)-dance.level)*0.35;
+      requestAnimationFrame(poll);
+    })();
+  }).catch(function(){dance.on=false;});
+}
+function stopMic(){
+  dance.on=false;dance.level=0;
+  if(micStream){micStream.getTracks().forEach(function(t){t.stop();});micStream=null;}
+}
+document.getElementById('switchMic').addEventListener('change',function(e){
+  S.mic=e.target.checked;saveSettings();
+  if(S.mic)startMic();else stopMic();
+});
+
+/* ---------- custom face ---------- */
+function renderThumbs(){
+  var box=document.getElementById('faceThumbs');box.innerHTML='';
+  faces.forEach(function(d,i){
+    var b=document.createElement('button');
+    if(i===faceIndex)b.className='sel';
+    var im=document.createElement('img');im.src=d;im.alt='';
+    b.appendChild(im);
+    b.addEventListener('click',function(){
+      faceIndex=i;saveFaces();renderThumbs();});
+    box.appendChild(b);
+  });
+}
+document.getElementById('butDefaultFace').addEventListener('click',function(){
+  faceIndex=-1;saveFaces();renderThumbs();});
+var fileAlbum=document.getElementById('fileAlbum'),fileCamera=document.getElementById('fileCamera');
+document.getElementById('butPickPhoto').addEventListener('click',function(){fileAlbum.click();});
+document.getElementById('butTakePhoto').addEventListener('click',function(){fileCamera.click();});
+[fileAlbum,fileCamera].forEach(function(inp){
+  inp.addEventListener('change',function(){
+    var f=inp.files&&inp.files[0];inp.value='';if(!f)return;
+    var url=URL.createObjectURL(f),im=new Image();
+    im.onload=function(){startCrop(im);};
+    im.src=url;
+  });});
+
+/* crop: move / rotate / scale with two fingers (one finger drags) */
+var crop={img:null,cx:320,cy:320,scale:1,rot:0,pointers:new Map(),prev:null};
+var cropCanvas=document.getElementById('cropCanvas'),cctx=cropCanvas.getContext('2d');
+function startCrop(im){
+  crop.img=im;crop.cx=320;crop.cy=320;crop.rot=0;
+  crop.scale=Math.max(430/im.naturalWidth,540/im.naturalHeight);
+  crop.pointers.clear();crop.prev=null;
+  showPage('pageCrop');drawCrop();
+}
+function drawCrop(){
+  cctx.setTransform(1,0,0,1,0,0);
+  cctx.fillStyle='#1c2027';cctx.fillRect(0,0,640,640);
+  if(imgBB.complete&&imgBB.naturalWidth)cctx.drawImage(imgBB,0,0,640,640);
+  if(crop.img){
+    cctx.save();cctx.translate(crop.cx,crop.cy);cctx.rotate(crop.rot);
+    cctx.scale(crop.scale,crop.scale);
+    cctx.drawImage(crop.img,-crop.img.naturalWidth/2,-crop.img.naturalHeight/2);
+    cctx.restore();
+  }
+  if(imgMask.complete&&imgMask.naturalWidth){
+    cctx.save();
+    cctx.beginPath();cctx.rect(0,0,640,640);
+    cctx.ellipse(320,320,172,215,0,0,Math.PI*2);
+    cctx.fillStyle='rgba(10,12,16,0.45)';cctx.fill('evenodd');
+    cctx.restore();
+    cctx.strokeStyle='rgba(245,245,240,0.95)';cctx.lineWidth=4;
+    cctx.setLineDash([10,7]);
+    cctx.beginPath();cctx.ellipse(320,320,172,215,0,0,Math.PI*2);cctx.stroke();
+    cctx.setLineDash([]);
+  }
+}
+function cropPos(e){
+  var r=cropCanvas.getBoundingClientRect();
+  return {x:(e.clientX-r.left)*640/r.width,y:(e.clientY-r.top)*640/r.height};
+}
+function cropGesture(){
+  var pts=Array.from(crop.pointers.values());
+  if(pts.length===1)return {cx:pts[0].x,cy:pts[0].y,d:0,a:0};
+  var dx=pts[1].x-pts[0].x,dy=pts[1].y-pts[0].y;
+  return {cx:(pts[0].x+pts[1].x)/2,cy:(pts[0].y+pts[1].y)/2,
+          d:Math.hypot(dx,dy),a:Math.atan2(dy,dx)};
+}
+cropCanvas.addEventListener('pointerdown',function(e){
+  e.preventDefault();
+  try{cropCanvas.setPointerCapture(e.pointerId);}catch(err){}
+  crop.pointers.set(e.pointerId,cropPos(e));crop.prev=cropGesture();
+});
+cropCanvas.addEventListener('pointermove',function(e){
+  if(!crop.pointers.has(e.pointerId))return;
+  crop.pointers.set(e.pointerId,cropPos(e));
+  var g=cropGesture(),p=crop.prev;
+  if(p){
+    crop.cx+=g.cx-p.cx;crop.cy+=g.cy-p.cy;
+    if(g.d>0&&p.d>0){
+      crop.scale*=g.d/p.d;
+      crop.scale=Math.max(0.02,Math.min(8,crop.scale));
+      var da=g.a-p.a;
+      if(da>Math.PI)da-=Math.PI*2;if(da<-Math.PI)da+=Math.PI*2;
+      crop.rot+=da;
+    }
+  }
+  crop.prev=g;drawCrop();
+});
+function cropEnd(e){crop.pointers.delete(e.pointerId);
+  crop.prev=crop.pointers.size?cropGesture():null;}
+cropCanvas.addEventListener('pointerup',cropEnd);
+cropCanvas.addEventListener('pointercancel',cropEnd);
+cropCanvas.addEventListener('wheel',function(e){
+  e.preventDefault();
+  crop.scale=Math.max(0.02,Math.min(8,crop.scale*(e.deltaY<0?1.08:0.93)));
+  drawCrop();
+},{passive:false});
+document.getElementById('butCancel').addEventListener('click',function(){showPage('pageFace');});
+document.getElementById('butOK').addEventListener('click',function(){
+  if(!crop.img){showPage('pageFace');return;}
+  var out=document.createElement('canvas');out.width=256;out.height=320;
+  var ox=out.getContext('2d');
+  var k=256/344;
+  ox.translate(128,160);ox.scale(k,k);
+  ox.translate(crop.cx-320,crop.cy-320);ox.rotate(crop.rot);ox.scale(crop.scale,crop.scale);
+  ox.drawImage(crop.img,-crop.img.naturalWidth/2,-crop.img.naturalHeight/2);
+  ox.setTransform(1,0,0,1,0,0);
+  ox.globalCompositeOperation='destination-in';
+  if(imgMask.complete&&imgMask.naturalWidth)ox.drawImage(imgMask,0,0,256,320);
+  faces.push(out.toDataURL('image/png'));
+  if(faces.length>12)faces=faces.slice(faces.length-12);
+  faceIndex=faces.length-1;rebuildFaceImgs();saveFaces();renderThumbs();
+  showPage('pageFace');
+});
+
+/* gancho de verificação (simulação de inclinações) */
+window.__chalky={
+  guys:function(){return guys;},
+  setGravity:function(x,y){var m=Math.hypot(x,y)||1;
+    gravTarget.x=x/m;gravTarget.y=y/m;gravTarget.mag=1;},
+  state:function(){return {entered:entered,motionState:motionState,
+    grav:{x:grav.x,y:grav.y},LW:LW,LH:LH,
+    guys:guys.map(function(g){return {mood:g.mood,excite:g.excite,
+      airborne:g.airborne,
+      pts:g.pts.map(function(p){return [Math.round(p.x),Math.round(p.y)];}),
+      feet:g.feet.map(function(f){return {planted:f.planted,step:+f.step.toFixed(2)};})};})};}
+};
+</script>
+<script>if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
+</body>
+</html>
