@@ -1,4 +1,4 @@
-const CACHE = 'ichalky-v1';
+const CACHE = 'ichalky-v2';
 const FILES = [
   './',
   'index.html',
@@ -7,8 +7,8 @@ const FILES = [
   'icon167-v1.png',
   'icon152-v1.png',
   'icon120-v1.png',
-  'assets/Default.png',
-  'assets/bb480x320.png',
+  'assets/splash-hd.jpg',
+  'assets/splash-hd.png',
   'assets/bb512x512.png',
   'assets/chalk512x512.png',
   'assets/cloneIcon32.png',

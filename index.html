@@ -4,10 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<!-- black-translucent + viewport-fit=cover: o quadro vai até os limites
+     físicos da tela no standalone (a barra sólida reservava uma faixa) -->
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="iChalky">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#262b34">
+<link rel="preload" as="image" href="assets/splash-hd.jpg">
+<!-- launch image no tamanho físico do iPhone 16e (390x844 @3x) -->
+<link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="assets/splash-hd.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon512-v1.png">
 <link rel="icon" type="image/png" sizes="180x180" href="icon180-v1.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icon180-v1.png">
@@ -16,32 +22,35 @@
 <link rel="apple-touch-icon" sizes="120x120" href="icon120-v1.png">
 <title>iChalky</title>
 <style>
+  :root{--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);
+    --sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px)}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{margin:0;height:100%;overflow:hidden;background:#23272f;overscroll-behavior:none}
-  body{font-family:-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;color:#f2f2ee;
+  /* palco pela altura física (100lvh): encosta em cima, embaixo e nas
+     laterais no standalone, sem faixa reservada */
+  html,body{margin:0;height:100%;height:100lvh;overflow:hidden;background:#262b34;overscroll-behavior:none}
+  body{position:fixed;inset:0;font-family:-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;color:#f2f2ee;
     -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
-  #stage{position:fixed;inset:0}
-  #board{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
-  /* Splash original do IPA: fica na tela e é o alvo de UM toque.
-     Nesse gesto pedimos a permissão de movimento; só então ele entra. */
-  #splash{position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;margin:0;
+  #stage{position:fixed;top:0;left:0;width:100vw;height:100%;height:100lvh}
+  #board{position:absolute;top:0;left:0;width:100%;height:100%;display:block;touch-action:none}
+  /* Splash refeita em 1170x2532 a partir do Default-568h@2x original:
+     cover sem distorcer, "iChalky" inteiro, quadro até as bordas.
+     Fica na tela e é o alvo de UM toque — nesse gesto pedimos a
+     permissão de movimento; só então ele entra. */
+  #splash{position:absolute;top:0;left:0;width:100vw;height:100%;height:100lvh;
+    border:0;padding:0;margin:0;
     z-index:5;cursor:pointer;touch-action:none;-webkit-appearance:none;appearance:none;
     transition:opacity .45s ease;background-color:#262b34;
-    background-image:url(assets/bb480x320.png);
+    background-image:url(assets/splash-hd.jpg);
     background-position:center;background-repeat:no-repeat;background-size:cover}
-  /* imagem original inteira (contain, sem recorte) com as bordas
-     dissolvendo no quadro atrás — sem costura, sem distorcer o asset */
-  #splash::before{content:"";position:absolute;inset:0;
-    background:url(assets/Default.png) center/contain no-repeat;
-    -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 32%,#000 68%,transparent 100%),
-      linear-gradient(to right,transparent 0,#000 22%,#000 78%,transparent 100%);
-    -webkit-mask-composite:source-in;
-    mask-image:linear-gradient(to bottom,transparent 0,#000 32%,#000 68%,transparent 100%),
-      linear-gradient(to right,transparent 0,#000 22%,#000 78%,transparent 100%);
-    mask-composite:intersect}
+  /* deitado (desktop/tablet): splash inteira sobre a textura do quadro,
+     sem zoom nem corte das letras */
+  @media (orientation:landscape){
+    #splash{background-image:url(assets/splash-hd.jpg),url(assets/bb512x512.png);
+      background-size:contain,cover}
+  }
   #splash.gone{opacity:0;pointer-events:none}
   /* ---------- Info / Settings / Face ---------- */
-  #panel{position:absolute;inset:0;z-index:10;display:none;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  #panel{position:absolute;top:0;left:0;width:100vw;height:100%;height:100lvh;z-index:10;display:none;overflow-y:auto;-webkit-overflow-scrolling:touch;
     background:#262b34 url(assets/bb512x512.png) center/cover no-repeat;touch-action:pan-y;
     padding:max(env(safe-area-inset-top),14px) 22px calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 26px)}
   #panel.open{display:block}
@@ -157,6 +166,7 @@
 "use strict";
 var canvas=document.getElementById('board'), ctx=canvas.getContext('2d');
 var W=0,H=0,DPR=1;
+var SAFE={t:0,b:0,l:0,r:0}; /* safe-area em px CSS, lida no resize */
 /* Palco lógico do iPhone da época: 320 de largura, escalado uniformemente
    pra tela sem distorcer (a altura lógica acompanha a tela). */
 var LW=320,LH=480,UNIT=1;
@@ -169,7 +179,7 @@ function saveSettings(){try{localStorage.setItem('ichalky-settings',JSON.stringi
 
 /* ---------- assets reais do IPA, como são (sem upscale, sem redesenho) ---------- */
 function loadImg(src){var i=new Image();i.src=src;return i;}
-var imgBB=loadImg('assets/bb512x512.png'), imgBBP=loadImg('assets/bb480x320.png'),
+var imgBB=loadImg('assets/bb512x512.png'),
     imgChalk=loadImg('assets/chalk512x512.png'),
     imgClone=loadImg('assets/cloneIcon32.png'), imgDelete=loadImg('assets/deleteIcon32.png'),
     imgTack=loadImg('assets/thumbTack32.png'), imgMask=loadImg('assets/facemask25.png');
@@ -538,11 +548,21 @@ function step(dt){
 /* ---------- desenho a giz ---------- */
 function drawBackground(){
   ctx.fillStyle='#262b34';ctx.fillRect(0,0,LW,LH);
-  var img=(LH>=LW&&imgBBP.complete&&imgBBP.naturalWidth)?imgBBP:imgBB;
+  /* textura do quadro continuada até os quatro limites: ladrilho
+     espelhado da bb512 (fonte 512 desenhada em 320 lógicos, nítida),
+     sem esticar nem cortar — a emenda espelhada não aparece */
+  var img=imgBB;
   if(img.complete&&img.naturalWidth){
-    var sc=Math.max(LW/img.naturalWidth,LH/img.naturalHeight);
-    var w=img.naturalWidth*sc,h=img.naturalHeight*sc;
-    ctx.drawImage(img,(LW-w)/2,(LH-h)/2,w,h);
+    var tile=320;
+    for(var j=0;j*tile<LH;j++)for(var i=0;i*tile<LW;i++){
+      ctx.save();
+      ctx.translate(i*tile+(i%2?tile:0),j*tile+(j%2?tile:0));
+      ctx.scale(i%2?-1:1,j%2?-1:1);
+      /* recorta a última linha/coluna do asset (borda clara do original)
+         pra emenda espelhada não virar uma linha no meio do quadro */
+      ctx.drawImage(img,2,0,508,510,0,0,tile,tile);
+      ctx.restore();
+    }
   }
 }
 function chalkStyle(width,alpha){
@@ -672,16 +692,24 @@ function drawGuy(g){
     ctx.restore();ctx.globalAlpha=1;
   }
 }
+/* cantinhos nos cantos reais da tela física; a safe-area só afasta o
+   ícone do relógio/home indicator, o quadro continua até a borda */
+function cornerGeom(){
+  var s=32,m=6;
+  var l=m+SAFE.l/UNIT, r=LW-m-s-SAFE.r/UNIT;
+  var t=m+SAFE.t/UNIT, b=LH-m-s-SAFE.b/UNIT;
+  return {s:s,tl:[l,t],tr:[r,t],bl:[l,b],br:[r,b]};
+}
 function drawCorners(){
-  var s=32,m=6;ctx.globalAlpha=0.95;
-  if(imgClone.complete&&imgClone.naturalWidth)ctx.drawImage(imgClone,m,m,s,s);
-  if(imgDelete.complete&&imgDelete.naturalWidth)ctx.drawImage(imgDelete,LW-m-s,m,s,s);
-  if(imgTack.complete&&imgTack.naturalWidth)ctx.drawImage(imgTack,m,LH-m-s,s,s);
+  var cg=cornerGeom(),s=cg.s;ctx.globalAlpha=0.95;
+  if(imgClone.complete&&imgClone.naturalWidth)ctx.drawImage(imgClone,cg.tl[0],cg.tl[1],s,s);
+  if(imgDelete.complete&&imgDelete.naturalWidth)ctx.drawImage(imgDelete,cg.tr[0],cg.tr[1],s,s);
+  if(imgTack.complete&&imgTack.naturalWidth)ctx.drawImage(imgTack,cg.bl[0],cg.bl[1],s,s);
   /* info: i circulado a giz, embaixo à direita */
-  chalkCircle({x:LW-m-s/2,y:LH-m-s/2},s/2-2,77);
+  chalkCircle({x:cg.br[0]+s/2,y:cg.br[1]+s/2},s/2-2,77);
   ctx.globalAlpha=0.95;ctx.fillStyle=chalkPattern||'#e9e9e2';
   ctx.font='italic bold 21px Georgia,serif';ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.fillText('i',LW-m-s/2,LH-m-s/2+1);
+  ctx.fillText('i',cg.br[0]+s/2,cg.br[1]+s/2+1);
   ctx.globalAlpha=1;
   pins.forEach(function(pin){
     if(imgTack.complete&&imgTack.naturalWidth)
@@ -707,11 +735,25 @@ function frame(now){
 }
 function resize(){
   DPR=Math.min(3,window.devicePixelRatio||1);
-  W=window.innerWidth;H=window.innerHeight;
+  /* palco físico: o #stage é 100vw x 100lvh; se o visualViewport for
+     maior (standalone assentando), ele manda — quadro até a borda */
+  var stage=document.getElementById('stage');
+  W=stage.clientWidth||window.innerWidth;
+  H=stage.clientHeight||window.innerHeight;
+  if(window.visualViewport){
+    W=Math.max(W,Math.round(window.visualViewport.width));
+    H=Math.max(H,Math.round(window.visualViewport.height));
+  }
+  var cs=getComputedStyle(document.documentElement);
+  SAFE={t:parseFloat(cs.getPropertyValue('--sat'))||0,
+        b:parseFloat(cs.getPropertyValue('--sab'))||0,
+        l:parseFloat(cs.getPropertyValue('--sal'))||0,
+        r:parseFloat(cs.getPropertyValue('--sar'))||0};
   UNIT=Math.min(W/320,H/480);
   var oldLW=LW,oldLH=LH;
   LW=W/UNIT;LH=H/UNIT;
-  canvas.width=W*DPR;canvas.height=H*DPR;
+  canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);
+  canvas.style.width=W+'px';canvas.style.height=H+'px';
   if(guys.length&&(Math.abs(LW-oldLW)>2||Math.abs(LH-oldLH)>2)){
     guys.forEach(function(g){
       g.pts.forEach(function(p){
@@ -726,7 +768,12 @@ function resize(){
   }
 }
 window.addEventListener('resize',resize);
+window.addEventListener('orientationchange',function(){setTimeout(resize,60);});
+window.addEventListener('pageshow',resize);
+if(window.visualViewport)window.visualViewport.addEventListener('resize',resize);
 resize();resetWorld();requestAnimationFrame(frame);
+/* o standalone do iOS assenta o tamanho depois da carga: remede */
+setTimeout(resize,300);setTimeout(resize,1000);
 
 /* ================================================================
    Entrada: o splash fica; UM toque nele pede a permissão de
@@ -810,12 +857,12 @@ window.addEventListener('keydown',function(e){
 });
 
 /* ---------- toque: cantinhos + pegar/esticar multitouch ---------- */
-var CORNER=46;
 function cornerAt(x,y){
-  if(x<CORNER&&y<CORNER)return 'clone';
-  if(x>LW-CORNER&&y<CORNER)return 'delete';
-  if(x<CORNER&&y>LH-CORNER)return 'tack';
-  if(x>LW-CORNER&&y>LH-CORNER)return 'info';
+  var cg=cornerGeom(),pad=16;
+  if(x<cg.tl[0]+cg.s+pad&&y<cg.tl[1]+cg.s+pad)return 'clone';
+  if(x>cg.tr[0]-pad&&y<cg.tr[1]+cg.s+pad)return 'delete';
+  if(x<cg.bl[0]+cg.s+pad&&y>cg.bl[1]-pad)return 'tack';
+  if(x>cg.br[0]-pad&&y>cg.br[1]-pad)return 'info';
   return null;
 }
 canvas.addEventListener('pointerdown',function(e){
@@ -1051,7 +1098,7 @@ window.__chalky={
   setGravity:function(x,y){var m=Math.hypot(x,y)||1;
     gravTarget.x=x/m;gravTarget.y=y/m;gravTarget.mag=1;},
   state:function(){return {entered:entered,motionState:motionState,
-    grav:{x:grav.x,y:grav.y},LW:LW,LH:LH,
+    grav:{x:grav.x,y:grav.y},LW:LW,LH:LH,W:W,H:H,SAFE:SAFE,
     guys:guys.map(function(g){return {mood:g.mood,excite:g.excite,
       airborne:g.airborne,
       pts:g.pts.map(function(p){return [Math.round(p.x),Math.round(p.y)];}),
