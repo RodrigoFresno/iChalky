@@ -240,7 +240,7 @@ function makeGuy(cx,cy,drop){
     danceStepAt:0,shuffleSide:Math.random()<.5?0:1,hipVxS:0,hipVyS:0};
 }
 function placeStanding(g,cx){
-  var k=fs(), floorY=LH-10;
+  var k=fs(), floorY=LH-LIMB_R*k; /* centro do pé a um raio do fundo: encosta */
   g.pts.forEach(function(p,i){
     p.x=cx+REST[i][0]*k;
     p.y=(floorY-70*k)+REST[i][1]*k;
@@ -258,9 +258,11 @@ function spawn(drop){
 }
 function resetWorld(){guys=[];grabs.clear();pins=[];spawn(false);}
 
-/* raio a partir de (x,y) na direção da gravidade até a borda do quadro */
+/* raio a partir de (x,y) na direção da gravidade até a superfície de apoio:
+   a borda física menos o raio do pé (centro do pé encostado na borda),
+   sem margem invisível extra em nenhum dos quatro lados */
 function rayToEdge(x,y,gx,gy){
-  var t=1e9,m=9;
+  var t=1e9,m=LIMB_R*fs();
   if(gx>0.001)t=Math.min(t,(LW-m-x)/gx); else if(gx<-0.001)t=Math.min(t,(m-x)/gx);
   if(gy>0.001)t=Math.min(t,(LH-m-y)/gy); else if(gy<-0.001)t=Math.min(t,(m-y)/gy);
   return Math.max(0,t);
@@ -280,14 +282,20 @@ function startStep(g,i,toX,toY,dur,lift){
   var f=g.feet[i],p=g.pts[6+i];
   f.step=0.0001;f.dur=dur;f.lift=lift;
   f.fx=f.planted?f.tx:p.x;f.fy=f.planted?f.ty:p.y;
-  f.tx2=clamp(toX,12,LW-12);f.ty2=clamp(toY,12,LH-12);
-  f.planted=false;g.lastStep=i;g.stepCd=Math.max(g.stepCd,dur*0.85);
+  var fr=LIMB_R*fs();
+  f.tx2=clamp(toX,fr,LW-fr);f.ty2=clamp(toY,fr,LH-fr);
+  f.planted=false;g.lastStep=i;g.stepCd=Math.max(g.stepCd,dur*0.75);
 }
 
 function step(dt){
   simTime+=dt;
-  /* gravidade suavizada em direção ao sensor */
-  var sm=1-Math.exp(-dt*7);
+  /* Gravidade suavizada em direção ao sensor, com filtro adaptativo:
+     parado, o alvo quase não se mexe e o filtro fica leve o bastante
+     pra não tremer; virando o celular, o alvo se afasta e o filtro
+     acelera junto, cortando a latência do giro (antes era fixo em 7/s,
+     ~0,33 s pra gravidade acompanhar um giro rápido). */
+  var gDiff=Math.hypot(gravTarget.x-grav.x,gravTarget.y-grav.y);
+  var sm=1-Math.exp(-dt*(9+16*Math.min(1,gDiff/0.9)));
   grav.x+=(gravTarget.x-grav.x)*sm;grav.y+=(gravTarget.y-grav.y)*sm;
   grav.mag+=(gravTarget.mag-grav.mag)*sm;
   var gl=Math.hypot(grav.x,grav.y)||1, gx=grav.x/gl, gy=grav.y/gl;
@@ -297,7 +305,12 @@ function step(dt){
   var tsx,tsy;
   if(Math.abs(gy)>=Math.abs(gx)){tsx=gy>0?1:-1;tsy=0;}
   else{tsx=0;tsy=gx>0?1:-1;}
-  var drive=gx*tsx+gy*tsy;            /* quanto a gravidade puxa ao longo da borda */
+  var driveRaw=gx*tsx+gy*tsy;         /* quanto a gravidade puxa ao longo da borda */
+  /* ganho na inclinação: amplifica inclinações pequenas/médias (12° já
+     empurra como ~18° empurrava) sem mexer nos extremos — parede e teto
+     continuam exatamente onde estão, só a resposta chega mais cedo */
+  var drive=Math.sign(driveRaw)*Math.pow(Math.abs(driveRaw),0.75);
+  var tiltMag=1-gy;                   /* 0 em pé, 1 na parede, 2 no teto */
   var G=1250*grav.mag;
   var dampF=Math.max(0,1-0.03*S.damp);
   var dancing=dance.on&&dance.level>0.04;
@@ -308,8 +321,8 @@ function step(dt){
     var pts=g.pts, hip=pts[3], neck=pts[1], head=pts[0];
     /* velocidade suavizada: a crua inclui os puxões do controlador
        e criava um ciclo de desequilíbrio no idle */
-    g.hipVxS+= (clamp((hip.x-hip.px)/dt,-460,460)-g.hipVxS)*0.07;
-    g.hipVyS+= (clamp((hip.y-hip.py)/dt,-460,460)-g.hipVyS)*0.07;
+    g.hipVxS+= (clamp((hip.x-hip.px)/dt,-460,460)-g.hipVxS)*0.12;
+    g.hipVyS+= (clamp((hip.y-hip.py)/dt,-460,460)-g.hipVyS)*0.12;
     var hipVx=g.hipVxS, hipVy=g.hipVyS;
     var hipVelTs=hipVx*tsx+hipVy*tsy;
     var hipVelG=hipVx*gx+hipVy*gy;
@@ -333,8 +346,10 @@ function step(dt){
     /* plantar pés que encostaram na superfície */
     if(!grabbed)for(var i=0;i<2;i++){
       var f=g.feet[i];
-      if(!f.planted&&f.step<=0&&footH[i]<26&&hipVelG<900){
-        f.planted=true;f.tx=pts[6+i].x+gx*footH[i]*0.7;f.ty=pts[6+i].y+gy*footH[i]*0.7;
+      if(!f.planted&&f.step<=0&&footH[i]<30&&hipVelG<900){
+        /* âncora na superfície mesma (antes parava a 70% do caminho e o
+           pé ficava flutuando a alguns px da lateral/fundo) */
+        f.planted=true;f.tx=pts[6+i].x+gx*footH[i];f.ty=pts[6+i].y+gy*footH[i];
       }
     }
     if(grabbed){g.feet[0].planted=false;g.feet[1].planted=false;
@@ -357,7 +372,7 @@ function step(dt){
     baseX/=2;baseY/=2;
     if(g.airborne){baseX=spx;baseY=spy;}
     var hipOffTs=(hip.x-baseX)*tsx+(hip.y-baseY)*tsy;
-    var imbalance=clamp((hipVelTs+drive*250)/430,-1,1)+clamp(hipOffTs/150,-0.35,0.35);
+    var imbalance=clamp((hipVelTs+drive*290)/430,-1,1)+clamp(hipOffTs/130,-0.35,0.35);
     g.imbalance=imbalance;
     var excite=Math.max(Math.abs(imbalance),
       g.airborne?0.92:0, grabbed?1:0, dancing?Math.min(1,dance.level*1.6):0);
@@ -366,10 +381,16 @@ function step(dt){
     /* ---------- passinhos ---------- */
     g.stepCd-=dt;
     var stanceHalf=25*k;
-    var lead=clamp(hipVelTs*0.18+drive*36,-38,38);
+    var lead=clamp(hipVelTs*0.18+drive*42,-44,44);
     /* centro dos slots acompanha a base, com um pouco da projeção do quadril */
     var spOff=clamp((spx-baseX)*tsx+(spy-baseY)*tsy,-20,20);
     var slotCx=baseX+tsx*spOff, slotCy=baseY+tsy*spOff;
+    /* e encosta na borda física dominante (centro do pé a um raio dela):
+       andando pela lateral, pelo fundo ou pelo teto, o slot fica na
+       parede mesma, não a alguns px dela */
+    var surfR=LIMB_R*k;
+    if(Math.abs(gy)>=Math.abs(gx))slotCy=gy>0?LH-surfR:surfR;
+    else slotCx=gx>0?LW-surfR:surfR;
     var slots=[0,1].map(function(i){
       var side=i===0?-1:1;
       return {x:slotCx+tsx*(side*stanceHalf+lead),y:slotCy+tsy*(side*stanceHalf+lead)};
@@ -380,19 +401,20 @@ function step(dt){
       for(var j=0;j<2;j++){
         if(!g.feet[j].planted)continue;
         var d=Math.hypot(g.feet[j].tx-slots[j].x,g.feet[j].ty-slots[j].y);
-        var thresh=dancing?15:(Math.abs(drive)>0.14||Math.abs(hipVelTs)>70?27:40);
+        var thresh=dancing?15:((Math.abs(drive)>0.14||tiltMag>0.3||
+          Math.abs(hipVelTs)>70)?22:34);
         if(d>thresh&&d>wantDist){want=j;wantDist=d;}
       }
       if(want>=0){
         var urgency=clamp(wantDist/70,0,1.4);
         startStep(g,want,slots[want].x+tsx*urgency*10,slots[want].y+tsy*urgency*10,
-          clamp(0.34-urgency*0.11,0.16,0.34),(13+urgency*15)*k);
+          clamp(0.3-urgency*0.1,0.15,0.3),(13+urgency*15)*k);
       }else if(dancing&&simTime>=g.danceStepAt){
         g.danceStepAt=simTime+clamp(0.42-dance.level*0.16,0.2,0.42);
         var ds=g.lastStep===0?1:0;
         if(g.feet[ds].planted)
           startStep(g,ds,slots[ds].x,slots[ds].y,0.24,20*k);
-      }else if(!dancing&&Math.abs(drive)<0.1&&Math.abs(hipVelTs)<40&&simTime>=g.idleNext){
+      }else if(!dancing&&Math.abs(drive)<0.14&&Math.abs(hipVelTs)<40&&simTime>=g.idleNext){
         /* idle vivo: ajeita a perninha sozinho de vez em quando */
         g.idleNext=simTime+1.8+Math.random()*2.6;
         g.shuffleSide=g.shuffleSide===0?1:0;
@@ -416,18 +438,18 @@ function step(dt){
     var bob=Math.sin(t*1.65)*2.4*k+(dancing?Math.abs(Math.sin(dance.phase+gi))*9*k:0);
     var squash=simTime<g.squashUntil?9*k:0;
     var hipHeight=(68*k)+bob-squash;
-    var lean=weightShift+clamp(hipVelTs*0.04,-11,11)+drive*15*k;
+    var lean=weightShift+clamp(hipVelTs*0.04,-11,11)+drive*17*k;
     var targets=new Array(8), pulls=new Array(8).fill(0);
     targets[3]={x:baseX+ux*hipHeight+tsx*lean,y:baseY+uy*hipHeight+tsy*lean};
-    pulls[3]=grounded?0.055:(tEdge<180?0.028:0.006);
+    pulls[3]=grounded?0.07:(tEdge<180?0.034:0.006);
     targets[2]={x:hip.x+ux*37*k+tsx*lean*0.35,y:hip.y+uy*37*k+tsy*lean*0.35};
-    pulls[2]=grounded?0.08:0.055;
+    pulls[2]=grounded?0.09:0.06;
     targets[1]={x:hip.x+ux*69*k+tsx*(lean*0.55+Math.sin(t*0.9)*2.5*k),
                 y:hip.y+uy*69*k+tsy*(lean*0.55+Math.sin(t*0.9)*2.5*k)};
-    pulls[1]=grounded?0.14:0.07;
+    pulls[1]=grounded?0.17:0.09;
     targets[0]={x:neck.x+ux*27*k+tx*(Math.sin(t*0.8)*3.2*k+imbalance*7*k),
                 y:neck.y+uy*27*k+ty*(Math.sin(t*0.8)*3.2*k+imbalance*7*k)};
-    pulls[0]=grounded?0.14:0.07;
+    pulls[0]=grounded?0.17:0.09;
 
     /* braços: balanço no idle, contrabalanço, girando quando perde o equilíbrio */
     var windmill=g.excite>0.62;
@@ -471,7 +493,7 @@ function step(dt){
         var side=i===0?-1:1;
         targets[idx]={x:hip.x+tx*side*23*k+gx*64*k,
                       y:hip.y+ty*side*23*k+gy*64*k};
-        pulls[idx]=0.04;
+        pulls[idx]=0.06;
       }
     });
 
@@ -497,9 +519,11 @@ function step(dt){
         p.x+=pdx;p.y+=pdy;p.px+=pdx;p.py+=pdy;
       }
     });
-    /* empurrão ao longo da borda quando inclina: ele sai andando/derrapando */
-    if(grounded&&!pinned&&Math.abs(drive)>0.16){
-      var push=drive*430*dt*dt;
+    /* empurrão ao longo da borda quando inclina: ele sai andando/derrapando.
+       Com o ganho, entra a partir de ~7° (antes ~9°) e um pouco mais forte;
+       abaixo disso, parado na mão, ele não sai andando sozinho. */
+    if(grounded&&!pinned&&Math.abs(drive)>0.2){
+      var push=drive*520*dt*dt;
       hip.x+=tsx*push;hip.y+=tsy*push;
       pts[2].x+=tsx*push*0.7;pts[2].y+=tsy*push*0.7;
     }
@@ -755,16 +779,17 @@ function resize(){
   canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);
   canvas.style.width=W+'px';canvas.style.height=H+'px';
   if(guys.length&&(Math.abs(LW-oldLW)>2||Math.abs(LH-oldLH)>2)){
+    var rm=LIMB_R*fs();
     guys.forEach(function(g){
       g.pts.forEach(function(p){
-        p.x=clamp(p.x*LW/oldLW,14,LW-14);
-        p.y=clamp(p.y*LH/oldLH,14,LH-14);
+        p.x=clamp(p.x*LW/oldLW,rm,LW-rm);
+        p.y=clamp(p.y*LH/oldLH,rm,LH-rm);
         p.px=p.x;p.py=p.y;});
       g.feet.forEach(function(f){f.planted=false;f.step=0;});
     });
     pins.forEach(function(pin){
-      pin.x=clamp(pin.x*LW/oldLW,14,LW-14);
-      pin.y=clamp(pin.y*LH/oldLH,14,LH-14);});
+      pin.x=clamp(pin.x*LW/oldLW,rm,LW-rm);
+      pin.y=clamp(pin.y*LH/oldLH,rm,LH-rm);});
   }
 }
 window.addEventListener('resize',resize);
@@ -843,7 +868,7 @@ window.addEventListener('devicemotion',function(e){
   if(!a||a.x===null||a.y===null)return;
   var gx=motionSign*(-a.x/9.81), gy=motionSign*(a.y/9.81);
   var m=Math.hypot(gx,gy);
-  if(m<0.18)return; /* deitado: mantém a última gravidade */
+  if(m<0.12)return; /* quase deitado: mantém a última gravidade (zona morta menor) */
   gravTarget.x=gx/m;gravTarget.y=gy/m;
   gravTarget.mag=clamp(m,0.4,2.2);
 });

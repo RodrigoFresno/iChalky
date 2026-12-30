@@ -1,4 +1,4 @@
-const CACHE = 'ichalky-v2';
+const CACHE = 'ichalky-v3';
 const FILES = [
   './',
   'index.html',
